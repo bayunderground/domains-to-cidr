@@ -12,6 +12,7 @@
 - `resolve-domains.py`: resolves A and AAAA records into unique IPs
 - `aggregate-cidrs.py`: aggregates `ips.txt` into exact CIDR ranges
 - `update-networks.py`: maps IPv4 addresses from `ips.txt` to their /16 networks and appends new ones to `networks.txt`
+- `generate-happ-routing.py`: turns `networks.txt` into a Happ routing profile and a `happ://routing/onadd/…` deep link
 - `run.sh`: starts DNS resolution in the background with `nohup`
 
 ## Requirements
@@ -68,6 +69,40 @@ A /16 is skipped only if that exact line is already listed. Existing lines are
 never removed, even if their IPs were removed from `ips.txt`. IPv6 and invalid
 lines are skipped.
 
+## Push networks to Happ (routing)
+`generate-happ-routing.py` reads `networks.txt` and builds a Happ routing profile
+that sends those networks **direct** (bypassing the VPN). Everything else is
+proxied (`GlobalProxy` is true), and the standard private/reserved ranges are kept
+in `DirectIp` so LAN traffic keeps working. Run it by hand or let `run.sh` run it
+automatically after `update-networks.py`:
+```bash
+python3 generate-happ-routing.py
+```
+It writes these artifacts:
+- `happ-sub.txt`: the **subscription file** for GitHub-hosted delivery (routing link only)
+- `happ-routing.json`: the routing profile JSON (editable)
+- `happ-routing.link`: the `happ://routing/onadd/<base64>` deep link
+- `happ-routing.b64`: the raw base64 payload
+
+Deliver the link to Happ in any of these ways:
+- **Read from GitHub (recommended, fully automatic).** `happ-sub.txt` is committed
+  to this public repo, so Happ can fetch it straight from the raw URL
+  `https://raw.githubusercontent.com/bayunderground/domains-to-cidr/main/happ-sub.txt`.
+  Add that URL as a subscription in Happ and enable subscription auto-update; each
+  commit that changes `happ-sub.txt` is pulled with no taps. The file holds **only**
+  the routing link — never VPN server links, since the repo is public.
+- Open the link on the device (or scan `happ-routing.link` as a QR code). `onadd`
+  adds **and activates** the profile; use `happ://routing/add/…` for add-only.
+- Serve the base64 in a subscription HTTP header `routing: happ://routing/onadd/…`
+  or as a line in the subscription body. Combined with subscription auto-update
+  (`profile-update-interval`), Happ picks up new CIDRs with no taps.
+
+A profile with the same `Name` (`ru-direct` by default) is **updated in place** when
+re-imported, so re-running the generator after `networks.txt` grows and re-sending
+the link pushes the new networks automatically. See
+[Routing](https://www.happ.su/main/dev-docs/routing) and
+[App management](https://www.happ.su/main/dev-docs/app-management).
+
 ## Output files
 - `ips.txt`: unique resolved IPv4 and IPv6 addresses
 - `networks.txt`: IPv4 /16 networks, appended by `update-networks.py`
@@ -75,6 +110,10 @@ lines are skipped.
 - `resolve.log`: progress log
 - `nohup.out`: process stdout/stderr
 - `failed-domains.txt`: domains with no resolved addresses
+- `happ-sub.txt`: routing-only subscription file, committed for Happ to read from GitHub
+- `happ-routing.json`: Happ routing profile generated from `networks.txt` (local, git-ignored)
+- `happ-routing.link`: `happ://routing/onadd/…` deep link for that profile (local, git-ignored)
+- `happ-routing.b64`: the link's base64 payload (local, git-ignored)
 
 CIDR aggregation does not include addresses absent from `ips.txt`. DNS results
 are a point-in-time snapshot and may change.

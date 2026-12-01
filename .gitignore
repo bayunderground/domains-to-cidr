@@ -5,3 +5,6 @@ urls.txt
 *.har
 nohup.out
 *.jsonl
+happ-routing.json
+happ-routing.link
+happ-routing.b64
