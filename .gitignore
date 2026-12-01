@@ -4,3 +4,4 @@ ips.txt
 urls.txt
 *.har
 nohup.out
+*.jsonl

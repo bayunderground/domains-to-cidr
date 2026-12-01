@@ -4,8 +4,9 @@
 
 ## Contents
 - `*.har`: Chrome DevTools network exports, top level of the project folder. Converted to `urls.txt` and deleted by `run.sh`
-- `extract-har.py`: replaces `urls.txt` with every request URL from the top-level `.har` files, then deletes each file that was read successfully
-- `urls.txt`: input URLs, created from `.har` files and removed after `run.sh` uses it (not in git)
+- `*.jsonl`: line-per-event request logs, top level of the project folder (for example `avito-search-requests.jsonl`). Only `"request"` events contribute URLs. Converted to `urls.txt` and deleted by `run.sh`, the same as `.har`
+- `extract-har.py`: replaces `urls.txt` with every request URL from the top-level `.har` and `.jsonl` files, then deletes each file that was read successfully
+- `urls.txt`: input URLs, created from `.har` and `.jsonl` files and removed after `run.sh` uses it (not in git)
 - `extract-domains.py`: merges hostnames from `urls.txt` into `domains.txt`, adding both `host` and `www.host`
 - `domains.txt`: input hostnames (not in git, generated from `urls.txt` and/or edited by hand)
 - `resolve-domains.py`: resolves A and AAAA records into unique IPs
@@ -24,9 +25,9 @@ chmod +x run.sh
 ./run.sh
 ```
 
-`run.sh` first runs `extract-har.py`. If there are top-level `.har` files, it
-replaces `urls.txt` with all their request URLs and deletes each file that was
-read. Unreadable `.har` files are kept and reported.
+`run.sh` first runs `extract-har.py`. If there are top-level `.har` or `.jsonl`
+files, it replaces `urls.txt` with all their request URLs and deletes each file
+that was read. Unreadable files are kept and reported.
 
 Then `run.sh` runs `extract-domains.py`. Its hosts are merged into
 `domains.txt` (existing entries are kept, duplicates removed). Lines that are
