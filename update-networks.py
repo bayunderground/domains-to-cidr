@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Expand IPv4 addresses from ips.txt into /20 networks and append new ones to networks.txt.
+"""Expand IPv4 addresses from ips.txt into /16 networks and append new ones to networks.txt.
 
-Each IPv4 address is mapped to its containing /20. networks.txt is append-only:
-existing lines are never rewritten or removed. A /20 is appended only if that
+Each IPv4 address is mapped to its containing /16. networks.txt is append-only:
+existing lines are never rewritten or removed. A /16 is appended only if that
 exact line is not already listed, after a comment line. IPv6 and invalid lines
 are skipped.
 """
@@ -14,7 +14,7 @@ import time
 BASE = Path(__file__).resolve().parent
 INPUT = BASE / "ips.txt"
 OUTPUT = BASE / "networks.txt"
-PREFIX = 20
+PREFIX = 16
 
 
 def read_existing(path):
