@@ -4,20 +4,36 @@
 No third-party Python packages are required. Each A/AAAA lookup is run as
 its own subprocess with a hard timeout, so a stuck system resolver cannot
 hold a worker forever.
+
+With --whitelist the whitelist pipeline is resolved instead: input is
+domains_whitelist.txt, output is ips_whitelist.txt, and progress goes to
+resolve_whitelist.log. A missing domains_whitelist.txt means "nothing to
+resolve" and the run finishes cleanly so later steps still run.
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 import ipaddress
 import shutil
 import subprocess
+import sys
 import threading
 import time
 
 BASE = Path(__file__).resolve().parent
-INPUT = BASE / "domains.txt"
-OUTPUT = BASE / "ips.txt"
-LOG = BASE / "resolve.log"
-FAILED = BASE / "failed-domains.txt"
+
+
+def parse_whitelist_flag():
+    args = sys.argv[1:]
+    if any(arg != "--whitelist" for arg in args):
+        raise SystemExit("usage: resolve-domains.py [--whitelist]")
+    return "--whitelist" in args
+
+
+WHITELIST = parse_whitelist_flag()
+INPUT = BASE / ("domains_whitelist.txt" if WHITELIST else "domains.txt")
+OUTPUT = BASE / ("ips_whitelist.txt" if WHITELIST else "ips.txt")
+LOG = BASE / ("resolve_whitelist.log" if WHITELIST else "resolve.log")
+FAILED = BASE / ("failed-domains_whitelist.txt" if WHITELIST else "failed-domains.txt")
 
 WORKERS = 10
 DNS_TIMEOUT = 5       # seconds per address-family lookup
@@ -92,14 +108,16 @@ def ip_sort_key(value):
 def main():
     if shutil.which("getent") is None:
         raise SystemExit("Required command 'getent' was not found (usually provided by libc-bin).")
-    if not INPUT.exists():
+    if not INPUT.exists() and not WHITELIST:
         raise SystemExit(f"Missing input file: {INPUT}")
 
-    domains = list(dict.fromkeys(
-        line.strip()
-        for line in INPUT.read_text(encoding="utf-8").splitlines()
-        if line.strip() and not line.lstrip().startswith("#")
-    ))
+    domains = []
+    if INPUT.exists():
+        domains = list(dict.fromkeys(
+            line.strip()
+            for line in INPUT.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ))
 
     OUTPUT.write_text("", encoding="utf-8")
     LOG.write_text("", encoding="utf-8")

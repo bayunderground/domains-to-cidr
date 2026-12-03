@@ -7,13 +7,14 @@
 - `*.jsonl`: line-per-event request logs, top level of the project folder (for example `avito-search-requests.jsonl`). Only `"request"` events contribute URLs. Converted to `urls.txt` and deleted by `run.sh`, the same as `.har`
 - `extract-har.py`: replaces `urls.txt` with every request URL from the top-level `.har` and `.jsonl` files, then deletes each file that was read successfully
 - `urls.txt`: input URLs, created from `.har` and `.jsonl` files and removed after `run.sh` uses it (not in git)
-- `extract-domains.py`: merges hostnames from `urls.txt` into `domains.txt`, adding both `host` and `www.host`
-- `domains.txt`: input hostnames (not in git, generated from `urls.txt` and/or edited by hand)
-- `resolve-domains.py`: resolves A and AAAA records into unique IPs
+- `extract-domains.py`: merges hostnames from `urls.txt` into `domains.txt`, adding both `host` and `www.host`; with `--whitelist` it merges into `domains_whitelist.txt` instead and leaves `domains.txt` untouched
+- `domains.txt`: input hostnames (in git; generated from `urls.txt` and/or edited by hand)
+- `resolve-domains.py`: resolves A and AAAA records into unique IPs; with `--whitelist` it resolves `domains_whitelist.txt` into `ips_whitelist.txt`
 - `aggregate-cidrs.py`: aggregates `ips.txt` into exact CIDR ranges
-- `update-networks.py`: maps IPv4 addresses from `ips.txt` to their /16 networks and appends new ones to `networks.txt`
+- `update-networks.py`: maps IPv4 addresses from `ips.txt` to their /16 networks and appends the uncovered parts to `networks.txt`, never covering `networks_whitelist.txt`; with `--whitelist` it fills `networks_whitelist.txt` and prunes `networks.txt`
+- `networks_whitelist.txt`: IPv4 networks that must never appear in `networks.txt` (committed)
 - `generate-happ-routing.py`: turns `networks.txt` into a Happ routing profile and a `happ://routing/onadd/…` deep link
-- `run.sh`: starts DNS resolution in the background with `nohup`
+- `run.sh`: starts DNS resolution in the background with `nohup`; `run.sh --whitelist` runs the whitelist pipeline in the foreground
 
 ## Requirements
 - Python 3
@@ -38,6 +39,9 @@ After that, `run.sh` deletes `urls.txt`. Do not keep manual changes in
 `urls.txt`; they will be removed on the next run.
 
 Note: the resolver overwrites `ips.txt`. Back up manually added IPs first.
+
+To build the whitelist instead of the direct list, see
+[Whitelist](#whitelist-networks-that-must-never-go-direct).
 
 ## Monitor
 ```bash
@@ -64,10 +68,47 @@ by hand after editing `ips.txt`:
 ```bash
 python3 update-networks.py
 ```
-`networks.txt` is append-only. New /16 networks are added after a comment line.
-A /16 is skipped only if that exact line is already listed. Existing lines are
-never removed, even if their IPs were removed from `ips.txt`. IPv6 and invalid
-lines are skipped.
+New networks are appended after a comment line. A candidate is split around the
+whitelist (`networks_whitelist.txt`) and around ranges already listed in
+`networks.txt`, so only uncovered parts are appended and fully covered
+candidates are skipped. Existing lines are otherwise never removed, even if
+their IPs were removed from `ips.txt` — except when the whitelist covers them:
+those lines are trimmed or removed and reported. IPv6 and invalid lines are
+skipped.
+
+## Whitelist: networks that must never go direct
+`networks_whitelist.txt` lists networks that must never appear in `networks.txt`
+(`#` comments allowed, committed). Build it from a capture of the services that
+must stay behind the VPN: drop their `.har`/`.jsonl` files next to `run.sh` and
+run:
+```bash
+./run.sh --whitelist
+```
+The whitelist run extracts and resolves exactly like a regular run, but in its
+own pipeline: hosts merge into `domains_whitelist.txt`, resolution feeds
+`ips_whitelist.txt` and `resolve_whitelist.log`, and the resulting /16 networks
+are appended to `networks_whitelist.txt`. `domains.txt` and `ips.txt` are left
+untouched. The run stays in the foreground.
+
+Then `networks.txt` is pruned: every entry intersecting the whitelist is
+removed, or trimmed to its uncovered remainder when the whitelist covers only
+part of it (for example `5.101.0.0/16` becomes `5.101.0.0/17` when
+`5.101.128.0/17` is whitelisted). Every removed or trimmed entry is printed in
+the run's output, and `happ-routing.*` / `happ-sub.txt` are regenerated from the
+pruned `networks.txt` automatically.
+
+Enforcement is permanent: regular `run.sh` runs never append a range covered by
+the whitelist (candidates are split around it, only uncovered parts are added),
+and every `update-networks.py` run re-trims `networks.txt`. To stop
+whitelisting a range, delete it from `networks_whitelist.txt` (and delete its
+domains from `domains_whitelist.txt` if later whitelist runs must not re-add
+it — a whitelist run re-resolves everything in `domains_whitelist.txt` and
+appends any new /16s its domains map to).
+
+Notes:
+- Whitelist entries are IPv4 CIDRs of any prefix length; IPv6 lines are skipped.
+- The removal report also goes to `nohup.out` when `update-networks.py
+  --whitelist` is run inside a background chain by hand.
 
 ## Push networks to Happ (routing)
 `generate-happ-routing.py` reads `networks.txt` and builds a Happ routing profile
@@ -105,7 +146,12 @@ the link pushes the new networks automatically. See
 
 ## Output files
 - `ips.txt`: unique resolved IPv4 and IPv6 addresses
-- `networks.txt`: IPv4 /16 networks, appended by `update-networks.py`
+- `networks.txt`: IPv4 /16 networks, appended by `update-networks.py` and kept free of whitelisted ranges
+- `networks_whitelist.txt`: IPv4 networks that must never appear in `networks.txt`, appended by `update-networks.py --whitelist`
+- `domains_whitelist.txt`: whitelist-pipeline hostnames (in git)
+- `ips_whitelist.txt`: unique IPs resolved for the whitelist (not in git)
+- `resolve_whitelist.log`: whitelist-run progress log (not in git)
+- `failed-domains_whitelist.txt`: whitelist-pipeline domains with no resolved addresses
 - `cidrs.txt`: exact aggregated CIDR ranges
 - `resolve.log`: progress log
 - `nohup.out`: process stdout/stderr

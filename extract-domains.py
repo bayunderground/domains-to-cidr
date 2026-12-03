@@ -3,6 +3,9 @@
 
 Each URL host is added as both "host" and "www.host". Lines that are not
 http(s) URLs with a hostname are skipped. Existing domains.txt entries are kept.
+
+With --whitelist the hosts are merged into domains_whitelist.txt instead and
+domains.txt is left untouched: the whitelist run keeps its own domain list.
 """
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -12,6 +15,7 @@ import sys
 BASE = Path(__file__).resolve().parent
 INPUT = BASE / "urls.txt"
 OUTPUT = BASE / "domains.txt"
+OUTPUT_WHITELIST = BASE / "domains_whitelist.txt"
 
 
 def hostname_from_url(value):
@@ -29,6 +33,11 @@ def hostname_from_url(value):
 
 
 def main():
+    args = sys.argv[1:]
+    if any(arg != "--whitelist" for arg in args):
+        raise SystemExit("usage: extract-domains.py [--whitelist]")
+    output = OUTPUT_WHITELIST if "--whitelist" in args else OUTPUT
+
     if not INPUT.exists():
         print(f"{INPUT.name} not found; skipping URL extraction.")
         return
@@ -49,10 +58,10 @@ def main():
         hosts[f"www.{base}"] = None
 
     existing = []
-    if OUTPUT.exists():
+    if output.exists():
         existing = [
             line.strip()
-            for line in OUTPUT.read_text(encoding="utf-8").splitlines()
+            for line in output.read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.lstrip().startswith("#")
         ]
     existing = list(dict.fromkeys(existing))
@@ -61,11 +70,11 @@ def main():
     new_domains = sorted(domain for domain in hosts if domain not in existing_set)
     domains = existing + new_domains
 
-    OUTPUT.write_text("".join(f"{domain}\n" for domain in domains), encoding="utf-8")
+    output.write_text("".join(f"{domain}\n" for domain in domains), encoding="utf-8")
 
     print(f"Hosts from {INPUT.name}: {len(hosts)} (with www. variants)")
     print(f"New domains added: {len(new_domains)}")
-    print(f"Total in {OUTPUT.name}: {len(domains)}")
+    print(f"Total in {output.name}: {len(domains)}")
 
     if invalid:
         print("\nSkipped non-URL lines:", file=sys.stderr)

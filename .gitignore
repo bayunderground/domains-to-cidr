@@ -1,6 +1,7 @@
 resolve.*
-domains.txt
+resolve_whitelist.log
 ips.txt
+ips_whitelist.txt
 urls.txt
 *.har
 nohup.out
