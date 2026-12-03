@@ -1,0 +1,14 @@
+accounts.youtube.com
+consent.youtube.com
+www.accounts.google.com
+www.accounts.youtube.com
+www.fonts.googleapis.com
+www.googleads.g.doubleclick.net
+www.consent.youtube.com
+www.youtube.com
+www.play.google.com
+www.i.ytimg.com
+youtube.com
+www.yt3.ggpht.com
+www.static.doubleclick.net
+www.fonts.gstatic.com
