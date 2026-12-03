@@ -7,7 +7,8 @@ networks are split around the whitelist and only the uncovered parts are
 appended. networks.txt is append-only otherwise: existing lines are kept,
 except that lines intersecting the whitelist are trimmed to their uncovered
 remainder or removed entirely. Every such change is printed. IPv6 and invalid
-lines are skipped.
+lines are skipped. Addresses in IGNORED (127.0.0.0/16) are never added to
+either list and existing entries covering them are removed from networks.txt.
 
 With --whitelist the whitelist is maintained instead of grown: IPv4 addresses
 from ips_whitelist.txt are mapped to /16s and appended to networks_whitelist.txt
@@ -25,6 +26,7 @@ INPUT_WHITELIST = BASE / "ips_whitelist.txt"
 OUTPUT = BASE / "networks.txt"
 OUTPUT_WHITELIST = BASE / "networks_whitelist.txt"
 PREFIX = 16
+IGNORED = [ipaddress.IPv4Network("127.0.0.0/16")]
 
 
 def net_sort_key(network):
@@ -78,6 +80,8 @@ def read_blocks(path):
             continue
         if address.version == 6:
             skipped_ipv6 += 1
+            continue
+        if any(address in network for network in IGNORED):
             continue
         blocks.add(ipaddress.IPv4Network(f"{address}/{PREFIX}", strict=False))
 
@@ -162,10 +166,10 @@ def prune(path, whitelist):
             kept.extend(str(piece) for piece in pieces)
             report.append(
                 f"Trimmed {network} -> {', '.join(str(piece) for piece in pieces)} "
-                f"(whitelisted: {covered_text})"
+                f"(excluded: {covered_text})"
             )
         else:
-            report.append(f"Removed {network} (whitelisted: {covered_text})")
+            report.append(f"Removed {network} (excluded: {covered_text})")
 
     if changed:
         path.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
@@ -235,7 +239,7 @@ def main():
     # Enforce the whitelist on networks.txt in both modes, so whitelisted
     # ranges never stay (or reappear) there.
     whitelist, _, _ = read_network_file(OUTPUT_WHITELIST)
-    report = prune(OUTPUT, whitelist)
+    report = prune(OUTPUT, whitelist + IGNORED)
     for line in report:
         print(line)
     print(f"{OUTPUT.name} entries removed or trimmed by whitelist: {len(report)}")
